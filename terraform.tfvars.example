@@ -1,0 +1,2 @@
+subscription_id = "<SUBSCRIPTION_ID>"
+# deployer_principal_id = "<object id of the gh-14441-deployer service principal>"

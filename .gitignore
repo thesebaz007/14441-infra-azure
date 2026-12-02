@@ -1,0 +1,10 @@
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+crash.log
+*.pem
+*.txt
+.env*
+terraform.tfvars
+!terraform.tfvars.example
