@@ -73,6 +73,7 @@ resource "azurerm_linux_web_app" "app" {
       OPS_REPO                 = "14441-front-consumer-nextjs"
       DOCS_TOPIC               = "docs"
       STALE_DAYS               = "30"
+      PORTAL_TIMEZONE          = "America/Bogota"
       GITHUB_APP_PRIVATE_KEY   = local.kv_ref["github-app-private-key"]
       GITHUB_APP_CLIENT_SECRET = local.kv_ref["github-app-client-secret"]
       GITHUB_WEBHOOK_SECRET    = local.kv_ref["github-webhook-secret"]
