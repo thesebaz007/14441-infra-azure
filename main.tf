@@ -11,6 +11,12 @@ locals {
 
   node_apps = ["web", "portal"]
 
+  # F1 allows ~15 worker restarts per hour for the whole plan. An app with no package yet must not
+  # crash-loop, or the plan is suspended (QuotaExceeded) and Kudu rejects the first deploy with 403.
+  # .NET: no command; Oryx runs the *.runtimeconfig.json app, or the default page while empty.
+  # Node: run the standalone server when it exists, else a placeholder on $PORT.
+  node_start = "[ -f server.js ] && exec node server.js || exec node -e \"require('http').createServer((q,s)=>s.end('not deployed yet')).listen(process.env.PORT||8080)\""
+
   kv_ref = { for n in ["github-app-private-key", "github-app-client-secret", "github-webhook-secret"] :
   n => "@Microsoft.KeyVault(VaultName=${azurerm_key_vault.kv.name};SecretName=${n})" }
 }
@@ -50,7 +56,7 @@ resource "azurerm_linux_web_app" "app" {
     ftps_state                        = "Disabled"
     minimum_tls_version               = "1.2"
     http2_enabled                     = true
-    app_command_line                  = each.value.app == "api" ? "dotnet SampleApi.dll" : "node server.js"
+    app_command_line                  = each.value.app == "api" ? "" : local.node_start
     health_check_path                 = each.value.app == "api" ? "/health" : "/api/health"
     health_check_eviction_time_in_min = 10
 
