@@ -6,7 +6,10 @@ locals {
   apps = merge(
     { for e in var.environments : "api-${e}" => { app = "api", env = e } },
     { for e in var.environments : "web-${e}" => { app = "web", env = e } },
+    { for e in var.environments : "portal-${e}" => { app = "portal", env = e } },
   )
+
+  node_apps = ["web", "portal"]
 
   kv_ref = { for n in ["github-app-private-key", "github-app-client-secret", "github-webhook-secret"] :
   n => "@Microsoft.KeyVault(VaultName=${azurerm_key_vault.kv.name};SecretName=${n})" }
@@ -43,15 +46,17 @@ resource "azurerm_linux_web_app" "app" {
 
 
   site_config {
-    always_on           = false # not available on F1
-    ftps_state          = "Disabled"
-    minimum_tls_version = "1.2"
-    http2_enabled       = true
-    app_command_line    = each.value.app == "api" ? "dotnet SampleApi.dll" : "node server.js"
+    always_on                         = false # not available on F1
+    ftps_state                        = "Disabled"
+    minimum_tls_version               = "1.2"
+    http2_enabled                     = true
+    app_command_line                  = each.value.app == "api" ? "dotnet SampleApi.dll" : "node server.js"
+    health_check_path                 = each.value.app == "api" ? "/health" : "/api/health"
+    health_check_eviction_time_in_min = 10
 
     application_stack {
       dotnet_version = each.value.app == "api" ? "10.0" : null
-      node_version   = each.value.app == "web" ? "22-lts" : null
+      node_version   = contains(local.node_apps, each.value.app) ? "22-lts" : null
     }
   }
 
@@ -63,14 +68,18 @@ resource "azurerm_linux_web_app" "app" {
     each.value.app == "api" ? {
       ASPNETCORE_ENVIRONMENT = local.aspnet_env[each.value.env]
     } : {},
-    each.value.app == "web" ? {
-      HOSTNAME                 = "0.0.0.0"
-      NODE_ENV                 = "production"
+    contains(local.node_apps, each.value.app) ? {
+      HOSTNAME = "0.0.0.0"
+      NODE_ENV = "production"
+    } : {},
+    # Org portal (thesebaz007/14441-portal-nextjs): GitHub App settings + Key Vault references.
+    each.value.app == "portal" ? {
       GITHUB_ORG               = var.github_org
       GITHUB_APP_ID            = var.github_app_id
       GITHUB_APP_CLIENT_ID     = var.github_app_client_id
       PORTAL_URL               = "https://app-${var.prefix}-${each.key}.azurewebsites.net"
-      OPS_REPO                 = "14441-front-consumer-nextjs"
+      OPS_REPO                 = "14441-portal-nextjs"
+      WIKI_REPO                = "14441-wiki"
       DOCS_TOPIC               = "docs"
       STALE_DAYS               = "30"
       PORTAL_TIMEZONE          = "America/Bogota"
@@ -115,9 +124,9 @@ resource "azurerm_role_assignment" "kv_officer" {
   principal_id         = data.azurerm_client_config.current.object_id
 }
 
-# Only the "web" apps read secrets (the portal); the API needs none.
+# Only the portal apps read secrets; the API and the sample web need none.
 resource "azurerm_role_assignment" "kv_reader" {
-  for_each             = { for k, v in local.apps : k => v if v.app == "web" }
+  for_each             = { for k, v in local.apps : k => v if v.app == "portal" }
   scope                = azurerm_key_vault.kv.id
   role_definition_name = "Key Vault Secrets User"
   principal_id         = azurerm_linux_web_app.app[each.key].identity[0].principal_id
