@@ -17,7 +17,7 @@ locals {
   # Node: run the standalone server when it exists, else a placeholder on $PORT.
   node_start = "[ -f server.js ] && exec node server.js || exec node -e \"require('http').createServer((q,s)=>s.end('not deployed yet')).listen(process.env.PORT||8080)\""
 
-  kv_ref = { for n in ["github-app-private-key", "github-app-client-secret", "github-webhook-secret"] :
+  kv_ref = { for n in ["github-app-private-key", "github-app-client-secret", "github-webhook-secret", "portal-entra-client-secret", "web-easyauth-client-secret"] :
   n => "@Microsoft.KeyVault(VaultName=${azurerm_key_vault.kv.name};SecretName=${n})" }
 }
 
@@ -93,8 +93,40 @@ resource "azurerm_linux_web_app" "app" {
       GITHUB_APP_CLIENT_SECRET = local.kv_ref["github-app-client-secret"]
       GITHUB_WEBHOOK_SECRET    = local.kv_ref["github-webhook-secret"]
       SESSION_SECRET           = "@Microsoft.KeyVault(VaultName=${azurerm_key_vault.kv.name};SecretName=session-secret-${each.value.env})"
+      # Sign-in with Entra ID (OIDC in the portal code). AUTH_PROVIDER=github brings back GitHub OAuth.
+      AUTH_PROVIDER       = "entra"
+      ENTRA_TENANT_ID     = data.azurerm_client_config.current.tenant_id
+      ENTRA_CLIENT_ID     = var.portal_entra_client_id
+      ENTRA_CLIENT_SECRET = local.kv_ref["portal-entra-client-secret"]
+    } : {},
+    # Sample web: App Service Authentication (Easy Auth) with Entra ID reads its secret from this setting.
+    each.value.app == "web" ? {
+      MICROSOFT_PROVIDER_AUTHENTICATION_SECRET = local.kv_ref["web-easyauth-client-secret"]
     } : {},
   )
+
+  # Easy Auth only on the sample web: Entra ID sign-in in front of the app, no code. Only users assigned
+  # to the enterprise app web-14441-easyauth get in (assignment required).
+  dynamic "auth_settings_v2" {
+    for_each = each.value.app == "web" ? [1] : []
+    content {
+      auth_enabled           = true
+      require_authentication = true
+      unauthenticated_action = "RedirectToLoginPage"
+      default_provider       = "azureactivedirectory"
+      excluded_paths         = ["/api/health", "/api/version"]
+
+      active_directory_v2 {
+        client_id                  = var.web_easyauth_client_id
+        tenant_auth_endpoint       = "https://login.microsoftonline.com/${data.azurerm_client_config.current.tenant_id}/v2.0"
+        client_secret_setting_name = "MICROSOFT_PROVIDER_AUTHENTICATION_SECRET"
+      }
+
+      login {
+        token_store_enabled = true
+      }
+    }
+  }
 
   logs {
     http_logs {
@@ -130,9 +162,9 @@ resource "azurerm_role_assignment" "kv_officer" {
   principal_id         = data.azurerm_client_config.current.object_id
 }
 
-# Only the portal apps read secrets; the API and the sample web need none.
+# The portal and the sample web (Easy Auth secret) read secrets; the API needs none.
 resource "azurerm_role_assignment" "kv_reader" {
-  for_each             = { for k, v in local.apps : k => v if v.app == "portal" }
+  for_each             = { for k, v in local.apps : k => v if v.app != "api" }
   scope                = azurerm_key_vault.kv.id
   role_definition_name = "Key Vault Secrets User"
   principal_id         = azurerm_linux_web_app.app[each.key].identity[0].principal_id

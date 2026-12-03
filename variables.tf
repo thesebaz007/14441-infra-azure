@@ -49,6 +49,18 @@ variable "github_app_client_id" {
   default     = "Iv23lifp6IJHymizhQFy"
 }
 
+variable "portal_entra_client_id" {
+  description = "Client id of the Entra app registration portal-14441-sso (portal OIDC sign-in, not secret)."
+  type        = string
+  default     = "94e9dc2a-867b-4cde-920f-b7e0d93e37c9"
+}
+
+variable "web_easyauth_client_id" {
+  description = "Client id of the Entra app registration web-14441-easyauth (Easy Auth on the sample web, not secret)."
+  type        = string
+  default     = "6290517d-af7a-48e1-80db-2216f0e76607"
+}
+
 variable "deployer_principal_id" {
   description = "Object id of the GitHub OIDC service principal (gh-14441-deployer). Empty = skip role assignment."
   type        = string
