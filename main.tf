@@ -24,7 +24,7 @@ resource "azurerm_resource_group" "rg" {
 resource "azurerm_service_plan" "plan" {
   name                = "asp-${var.prefix}-devsecops"
   resource_group_name = azurerm_resource_group.rg.name
-  location            = azurerm_resource_group.rg.location
+  location            = var.app_location
   os_type             = "Linux"
   sku_name            = var.plan_sku
   tags                = var.tags
@@ -35,7 +35,7 @@ resource "azurerm_linux_web_app" "app" {
 
   name                = "app-${var.prefix}-${each.key}"
   resource_group_name = azurerm_resource_group.rg.name
-  location            = azurerm_resource_group.rg.location
+  location            = azurerm_service_plan.plan.location
   service_plan_id     = azurerm_service_plan.plan.id
   https_only          = true
   tags                = merge(var.tags, { app = each.value.app, environment = each.value.env })

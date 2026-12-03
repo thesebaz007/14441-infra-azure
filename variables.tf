@@ -4,8 +4,15 @@ variable "subscription_id" {
 }
 
 variable "location" {
-  type    = string
-  default = "eastus2"
+  description = "Region of the resource group and the Key Vault."
+  type        = string
+  default     = "eastus2"
+}
+
+variable "app_location" {
+  description = "Region of the App Service plan and web apps. F1 quota is per region: eastus2 has 0 in this subscription, westus2 has F1."
+  type        = string
+  default     = "westus2"
 }
 
 variable "prefix" {
